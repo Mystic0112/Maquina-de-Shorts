@@ -209,13 +209,14 @@ export function penalizeLowResolution(scored: ScoredClip, source: SourceSize | u
 
 /**
  * A scene passes only with one of its own (not borrowed) clips that truly passed review: the reviewer
- * said it matches the narration AND scored it >= minScore. Weak fallbacks never count.
+ * said it matches the narration AND scored it >= minScore, or the owner approved it by hand in the video
+ * editor (`ownerApproved`, never set by the reviewer). Weak fallbacks never count.
  */
 export function countPassingScenes(footage: readonly FootageClip[], sceneCount: number, minScore: number): number {
   const passing = new Set<number>();
   for (const clip of footage) {
     if (clip.borrowedFromScene !== undefined || clip.sceneIndex >= sceneCount) continue;
-    if (clip.relevanceMatches === true && (clip.relevanceScore ?? -1) >= minScore) passing.add(clip.sceneIndex);
+    if (clip.ownerApproved === true || (clip.relevanceMatches === true && (clip.relevanceScore ?? -1) >= minScore)) passing.add(clip.sceneIndex);
   }
   return passing.size;
 }

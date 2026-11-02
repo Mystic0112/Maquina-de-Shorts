@@ -671,6 +671,23 @@ npm run memes -- check                    # confere licenças e arquivos
 
 Cada comando baixa no máximo 25 arquivos. A Pixabay não tem API de áudio: sons dela e do Freesound são baixados à mão e registrados com `add-file`. Animações Lottie entram no inventário, mas **ainda não aparecem no vídeo**, porque o pacote `@remotion/lottie` não está instalado. Os arquivos (`assets/memes/files/`) ficam fora do git; só o `inventory.json` é versionado.
 
+## 🧩 Editor: contrato do vídeo
+
+Base do editor manual (card "editor de vídeo manual assistido por IA"). O vídeo é só **dados**: editar é mudar cenas, tempos, legendas e imagens e refazer só o estágio 06. O render final continua sendo do Remotion. Não há regra de edição em componente React: ela mora em módulos puros que o painel, o assistente de IA e o app nativo (Rust/Slint) usam do mesmo jeito.
+
+- `src/shared/videoProject.ts`: o **projeto do vídeo** (`version: 1`), uma visão serializável do contexto (`buildVideoProject`). Cenas com texto narrado, tempos, clipes (caminho relativo ao run, tipo, trecho, fonte, licença e crédito), texto de capa, legendas, efeitos do plano de edições e os candidatos de mídia.
+- `src/shared/videoPatch.ts`: **patches** pequenos e validados (`replaceSceneClip`, `insertSceneClip`, `removeSceneClip`, `reorderSceneClips`, `setSceneTiming`, `setSceneNarration`, `setCaptionText`, `setOverlayText`, `addEditCue`, `removeEditCue`). `validatePatch` devolve os problemas em português sem lançar, `applyPatch` é pura e `invertPatch` devolve o patch que desfaz.
+- `src/orchestrator/lib/videoProjectStore.ts`: guarda o histórico em `render_output/<runId>/project.edits.json` (hash do contexto-base, patches com o inverso, pilha de refazer). O `context.json` original **nunca** é alterado; `applyEditsToContext` devolve o contexto derivado que o estágio 06 usa. Escrita atômica com trava de arquivo.
+
+O que **não** é editável aqui: a narração em áudio (já sintetizada: mudar o texto narrado não muda a voz até o estágio 04 rodar de novo, e o projeto marca `needsVoice`), gancho, CTA, título e beats, marca d'água e música (vêm da configuração) e figurinhas/sons fora do plano da 05b.
+
+As travas continuam valendo (AGENTS.md, regra 4):
+
+- Mídia nova só vem dos **candidatos que o próprio run já baixou** (`footage_verdicts.jsonl`) ou de um arquivo que o dono enviou para `owner_media/`, que **sempre** declara licença: `minha`, `CC0` ou `CC BY` (esta com autor e link). Sem licença não entra, e o bloco "Créditos das imagens" continua correto.
+- Trocar uma imagem é decisão explícita do dono: o clipe derivado ganha `ownerApproved: true` (campo que o revisor automático nunca preenche) e nunca herda nota do revisor. O hash de conteúdo é recalculado e a regra dos 60% das cenas com imagem aprovada é refeita contando esses clipes.
+- A checagem de fatos **não é refeita**: mudar o texto narrado de uma cena ou o texto de capa mantém o veredito preso ao roteiro antigo, e o estágio 06 recusa renderizar até a checagem rodar de novo (`needsFactCheck`). Texto só de legenda exibida não invalida.
+- Os efeitos novos seguem as mesmas janelas da 05b (fora do gancho e do final, 4 s entre eles, no máximo 20).
+
 ## 🧬 Dataset de vereditos
 
 Cada execução grava `render_output/<runId>/footage_verdicts.jsonl` com **todas** as imagens avaliadas: as aprovadas, as rejeitadas e as que deram erro, com os quadros enviados, o trecho da fala, a nota e o motivo. A limpeza automática guarda esses arquivos em `data/verdicts/`.
