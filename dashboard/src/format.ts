@@ -56,6 +56,7 @@ export const STATUS_LABEL: Record<RunStatus | "published_only", string> = {
   interrupted: "Interrompido",
   partial: "Parcial",
   rejected: "Reprovado",
+  review: "Aguardando revisão",
   published_only: "Publicado",
 };
 

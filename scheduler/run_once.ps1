@@ -14,10 +14,11 @@
     0   sucesso (ou outra execução já em andamento: pulada)
     1   erro do pipeline ou do próprio wrapper (node ausente etc.)
     3   trava de qualidade: nenhum vídeo publicável hoje (aviso, não é falha)
+    5   parou ANTES do render esperando a sua revisão (pipeline.reviewBeforeRender; não é falha, sem alerta)
     124 timeout: o pipeline foi encerrado à força
     outro: código devolvido pelo pipeline
 
-  Modo de teste (não toca no pipeline real): defina MAQUINA_SCHEDULER_TEST=ok|fail|quality|hang.
+  Modo de teste (não toca no pipeline real): defina MAQUINA_SCHEDULER_TEST=ok|fail|quality|review|hang.
   Roda scheduler/test/fake_pipeline.mjs, grava em logs/scheduler/<data>.test.log e marca alertas com "test": true.
 #>
 [CmdletBinding()]
@@ -33,6 +34,7 @@ $ErrorActionPreference = 'Stop'
 $EXIT_OK = 0
 $EXIT_ERROR = 1
 $EXIT_QUALITY_GATE = 3
+$EXIT_REVIEW = 5
 $EXIT_TIMEOUT = 124
 $MIN_NODE_MAJOR = 20
 $TOAST_WAIT_MS = 15000
@@ -44,8 +46,8 @@ $AlertsPath = Join-Path $RepoRoot 'data\alerts.jsonl'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 $TestMode = "$env:MAQUINA_SCHEDULER_TEST".Trim().ToLowerInvariant()
-if ($TestMode -and $TestMode -notin @('ok', 'fail', 'quality', 'hang')) {
-  Write-Error "MAQUINA_SCHEDULER_TEST inválido: '$TestMode' (use ok|fail|quality|hang)"
+if ($TestMode -and $TestMode -notin @('ok', 'fail', 'quality', 'review', 'hang')) {
+  Write-Error "MAQUINA_SCHEDULER_TEST inválido: '$TestMode' (use ok|fail|quality|review|hang)"
   exit $EXIT_ERROR
 }
 $LogSuffix = if ($TestMode) { '.test.log' } else { '.log' }
@@ -389,6 +391,8 @@ function Invoke-ScheduledRun {
       Write-SchedLog 'INFO' "OK em $elapsed ($runNote)"
     } elseif ($result.ExitCode -eq $EXIT_QUALITY_GATE) {
       Write-SchedLog 'WARN' "Trava de qualidade (código 3): nenhum vídeo publicável hoje ($runNote, $elapsed)"
+    } elseif ($result.ExitCode -eq $EXIT_REVIEW) {
+      Write-SchedLog 'INFO' "Parou antes do render, aguardando a sua revisão (código 5; $runNote, $elapsed). Aprove no painel ou: npm run review -- approve <runId>"
     } else {
       $summary = Get-FailureSummary $output
       Write-SchedLog 'ERROR' "FALHA código $($result.ExitCode) em $elapsed ($runNote): $summary"

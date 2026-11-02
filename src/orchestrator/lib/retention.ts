@@ -34,7 +34,8 @@ function isFailed(ctx: RunContext): boolean {
  * Pure decision for one run:
  * - uploaded runs older than keepUploadedVideosDays lose final.mp4 + footage (context/log/thumbnail/verdicts stay);
  * - rejected/failed runs, and runs that crashed before rendering, are deleted after keepFailedRunsDays;
- * - rendered-but-not-uploaded runs are always kept (they may still be published).
+ * - rendered-but-not-uploaded runs are always kept (they may still be published);
+ * - runs waiting for review before the render are kept too (they were stopped on purpose).
  * `lastActivity` (latest mtime in the run dir) protects runs still being worked on.
  */
 export function retentionAction(ctx: RunContext, lastActivity: Date, now: Date, settings: RetentionSettings): RetentionAction {
@@ -43,6 +44,8 @@ export function retentionAction(ctx: RunContext, lastActivity: Date, now: Date, 
     const uploadedAt = Date.parse(ctx.upload.uploadedAt ?? "") || Date.parse(ctx.createdAt) || now.getTime();
     return (now.getTime() - uploadedAt) / DAY_MS > settings.keepUploadedVideosDays ? "trim-uploaded" : "keep";
   }
+  // Waiting for the owner's review (lib/review.ts): the run is unfinished on purpose, however long it takes.
+  if (ctx.review && !ctx.render && !isFailed(ctx)) return "keep";
   const unfinished = !ctx.render;
   if ((isFailed(ctx) || unfinished) && ageDays > Math.max(MIN_KEEP_UNUPLOADED_DAYS, settings.keepFailedRunsDays)) return "delete-run";
   return "keep";

@@ -8,6 +8,7 @@ import {
   CircleX,
   Clapperboard,
   Cpu,
+  Eye,
   FileText,
   Film,
   KeyRound,
@@ -83,6 +84,7 @@ const SECTIONS = [
   { id: "cfg-marca", label: "Marca", icon: BadgeCheck },
   { id: "cfg-musica", label: "Músicas", icon: Music },
   { id: "cfg-temas", label: "Temas", icon: Layers },
+  { id: "cfg-revisao", label: "Revisão", icon: Eye },
   { id: "cfg-upload", label: "Upload", icon: Upload },
   { id: "cfg-chaves", label: "Chaves", icon: KeyRound },
 ] as const;
@@ -676,6 +678,27 @@ export function Settings({ runs }: { runs: RunSummary[] }) {
 
           <TopicsSection categories={topicsDraft} originalIds={new Set(topics.data.categories.map((c) => c.id))} onChange={setTopicsDraft} errorAt={errorAt} />
 
+
+          <Section
+            id="cfg-revisao"
+            icon={Eye}
+            title="Revisão antes do render"
+            description="Deixa você olhar o vídeo cena por cena antes de ele ser montado."
+            onReset={() => set("pipeline.reviewBeforeRender", undefined)}
+          >
+            <div className="cfg-grid">
+              <Switch
+                label="Pausar antes do render para eu revisar cada cena"
+                checked={getPath(draft, "pipeline.reviewBeforeRender") === true}
+                onChange={(v) => set("pipeline.reviewBeforeRender", v)}
+                help={
+                  getPath(draft, "pipeline.reviewBeforeRender") === true
+                    ? "Ligado: a máquina para depois de preparar roteiro, imagens e voz e espera a sua aprovação. Os próximos vídeos continuam sendo feitos. Aprovar não publica nada."
+                    : "Desligado: a máquina monta o vídeo sozinha, do jeito de sempre."
+                }
+              />
+            </div>
+          </Section>
 
           <Section
             id="cfg-upload"

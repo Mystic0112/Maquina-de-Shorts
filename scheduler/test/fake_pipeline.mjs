@@ -1,5 +1,5 @@
 // Pipeline falso para testar scheduler/run_once.ps1 sem tocar no pipeline real.
-// Uso: MAQUINA_SCHEDULER_TEST=ok|fail|quality|hang (o wrapper chama: node fake_pipeline.mjs <modo>)
+// Uso: MAQUINA_SCHEDULER_TEST=ok|fail|quality|review|hang (o wrapper chama: node fake_pipeline.mjs <modo>)
 import { spawn } from "node:child_process";
 
 const mode = process.argv[2] ?? "ok";
@@ -15,6 +15,10 @@ switch (mode) {
   case "quality":
     console.error(`Pipeline failed: QUALITY GATE: no publishable video after 2 attempt(s) (${runId}); last: fake`);
     process.exit(3);
+  case "review":
+    // Parou antes do render, esperando a revisão do dono: não é falha (sem alerta).
+    console.log(`A execução ${runId} está aguardando a sua revisão antes do render (fake).`);
+    process.exit(5);
   case "fail":
     // Segredo falso: o wrapper precisa mascará-lo no alerta.
     console.error("Pipeline failed: falha simulada (teste do agendador) GEMINI_API_KEY=AIzaFAKEfakeFAKEfakeFAKEfake0123456789");

@@ -26,6 +26,7 @@ function Format-TaskResult([long]$Code) {
     0 { 'sucesso' }
     1 { 'erro do pipeline ou do wrapper' }
     3 { 'trava de qualidade: nenhum vídeo publicável' }
+    5 { 'parou antes do render, aguardando a sua revisão' }
     124 { 'timeout: pipeline encerrado à força' }
     267009 { 'em execução agora' }                                 # 0x41301
     267011 { 'ainda não executou' }                                 # 0x41303

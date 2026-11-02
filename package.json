@@ -14,6 +14,7 @@
     "stage": "tsx scripts/run_stage.ts",
     "memes": "tsx scripts/memes.ts",
     "cuts": "tsx scripts/cuts.ts",
+    "review": "tsx scripts/review.ts",
     "voice-speed": "tsx scripts/voice_speed.ts",
     "dashboard": "npm --prefix dashboard run dev",
     "test": "vitest run",

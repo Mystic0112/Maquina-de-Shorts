@@ -9,6 +9,7 @@ import { QuotaExhaustedError } from "./lib/quota.js";
 import { redactSecrets } from "./lib/redact.js";
 import { pruneRuns, resolveRetention } from "./lib/retention.js";
 import { RunRejectedError, StageFailedError } from "./lib/rejection.js";
+import { holdForReview, isBlockedByReview, needsReview, REVIEW_BEFORE_STAGE, reviewBeforeRenderEnabled, ReviewPendingError } from "./lib/review.js";
 import { createRunContext, loadRunContext, readContextFile, saveRunContext } from "./lib/runContext.js";
 import type { RunContext, Stage, StageName, TopicAvoidance } from "./types.js";
 
@@ -105,6 +106,8 @@ export function assertNotRejected(ctx: RunContext): void {
 /** Runs one stage, logs its timing and LLM usage, and persists the context it returns. */
 export async function executeStage(stage: StageDefinition, ctx: RunContext): Promise<RunContext> {
   assertNotRejected(ctx);
+  // A run in review mode never renders (nor goes on to 07/08) until it is approved, whoever calls this.
+  if (isBlockedByReview(ctx, stage.name)) throw new ReviewPendingError(ctx);
   const log = getLogger(ctx.runId);
   const started = performance.now();
   log.info(`>> ${stage.name} started`);
@@ -172,7 +175,7 @@ export function fixtureContent(fixture: RunContext): Omit<RunContext, "runId" | 
   const {
     runId: _runId, runDir: _runDir, createdAt: _createdAt,
     render: _render, metadata: _metadata, upload: _upload, quality: _quality, factCheck: _factCheck,
-    rejection: _rejection, quota: _quota, llmUsage: _llmUsage,
+    rejection: _rejection, quota: _quota, llmUsage: _llmUsage, review: _review,
     ...content
   } = fixture;
   return content;
@@ -211,6 +214,14 @@ export class QualityGateError extends Error {
  */
 export const EXIT_QUOTA = 4;
 
+/**
+ * Exit code when the run stopped BEFORE the render on purpose, waiting for the owner's review (config
+ * pipeline.reviewBeforeRender; see lib/review.ts). Not a failure and no new topic is tried: scripts/loop.ps1 counts it
+ * as a success and goes on to the next video. `npm run review -- approve <runId>` (or the panel) approves it,
+ * then `npm run review -- render <runId>` renders it. Nothing is published by approving.
+ */
+export const EXIT_REVIEW = 5;
+
 const QUALITY_GATED_STAGE: StageName = "03-fetchFootage";
 
 interface AttemptInfo {
@@ -231,6 +242,10 @@ async function runAttempt(ctx: RunContext, untilIndex: number, info: AttemptInfo
   for (const stage of STAGES.slice(0, untilIndex + 1)) {
     if (stage.isDone(ctx)) log.info(`-- ${stage.name} skipped (output already present)`);
     else {
+      if (stage.name === REVIEW_BEFORE_STAGE && needsReview(ctx, reviewBeforeRenderEnabled())) {
+        log.info(`Parada antes do render: execução aguardando revisão (${ctx.runId}). Aprove no painel ou com: npm run review -- approve ${ctx.runId}`);
+        await holdForReview(ctx);
+      }
       try {
         ctx = await executeStage(stage, ctx);
       } catch (error) {
@@ -339,6 +354,12 @@ async function main(): Promise<void> {
   try {
     await runPipeline(parseCliOptions(process.argv.slice(2)));
   } catch (error) {
+    if (error instanceof ReviewPendingError) {
+      // Not an error: stopped on purpose for the owner's review (stdout, exit code EXIT_REVIEW).
+      console.log(error.message);
+      process.exitCode = EXIT_REVIEW;
+      return;
+    }
     console.error(`Pipeline failed: ${redactSecrets(error instanceof Error ? error.message : String(error))}`);
     process.exitCode = error instanceof QualityGateError ? EXIT_QUALITY_GATE : error instanceof QuotaExhaustedError ? EXIT_QUOTA : 1;
   }
