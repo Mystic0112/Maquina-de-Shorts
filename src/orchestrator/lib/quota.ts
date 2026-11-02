@@ -58,9 +58,11 @@ export class QuotaExhaustedError extends Error {
     /** Original text of the tool (secrets redacted, shortened). */
     readonly original: string,
     readonly retryAfterMinutes?: number,
+    /** What ran out, for the message: "Image quota" (agy images) or e.g. "Text quota" (an LLM provider). */
+    what = "Image quota",
   ) {
     const back = retryAfterMinutes ? `; back in about ${Math.floor(retryAfterMinutes / 60)}h${String(retryAfterMinutes % 60).padStart(2, "0")}` : "";
-    super(`Image quota exhausted at provider "${provider}" (RESOURCE_EXHAUSTED)${back}: ${original}`);
+    super(`${what} exhausted at provider "${provider}" (RESOURCE_EXHAUSTED)${back}: ${original}`);
     this.name = "QuotaExhaustedError";
     if (retryAfterMinutes) this.resetAt = new Date(Date.now() + retryAfterMinutes * 60_000).toISOString();
   }
