@@ -5,6 +5,7 @@ import type {
   QualitySummary,
   RunQuota,
   RunRejection,
+  RunReview,
   StageName,
   UploadResult,
   VideoMetadata,
@@ -12,7 +13,7 @@ import type {
 
 import type { CaptionSettings, ScriptSettings, VisualSettings, VoiceExtras, WatermarkSettings } from "../../src/shared/settings.js";
 
-export type { FactCheckSummary, LlmUsage, QualitySummary, RunQuota, RunRejection, StageName, UploadResult, VideoMetadata };
+export type { FactCheckSummary, LlmUsage, QualitySummary, RunQuota, RunRejection, RunReview, StageName, UploadResult, VideoMetadata };
 export type { CaptionSettings, ScriptSettings, VisualSettings, VoiceExtras, WatermarkSettings };
 export type ResolvedScript = Required<Omit<ScriptSettings, "cta">> & Pick<ScriptSettings, "cta">;
 
@@ -35,10 +36,11 @@ export const stageCode = (stage: StageName): string => stage.split("-")[0] ?? st
 
 /**
  * complete = render exists; partial = stopped on purpose (--until) or by a single-stage run;
+ * review = stopped before the render on purpose, waiting for the owner's review (pipeline.reviewBeforeRender);
  * rejected = a quality gate (fact-check, footage relevance) refused the run and the pipeline retried
  * with a new topic: a deliberate decision, not a crash.
  */
-export type RunStatus = "complete" | "failed" | "running" | "interrupted" | "partial" | "rejected";
+export type RunStatus = "complete" | "failed" | "running" | "interrupted" | "partial" | "rejected" | "review";
 /** bypassed = the stage ran but intentionally did nothing (e.g. upload disabled or daily cap reached). */
 export type StageStatus = "done" | "failed" | "running" | "interrupted" | "skipped" | "pending" | "bypassed";
 
@@ -105,6 +107,8 @@ export interface RunSummary {
   rejection: RunRejection | null;
   /** The run stopped because a provider's quota ran out (image tool); resumable once it is back. */
   quota: RunQuota | null;
+  /** The run stopped before the render for the owner's review (awaiting), or was approved and not rendered yet. */
+  review: RunReview | null;
   /** Set when the run is a cut of another channel's video (npm run cuts), not one of our Shorts. */
   cut: { channelName: string; sourceUrl: string; videoTitle: string } | null;
 }

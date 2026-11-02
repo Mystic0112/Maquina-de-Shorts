@@ -1,6 +1,6 @@
 // Detail blocks for the new pipeline stages: 02b fact-check, 07 metadata, 08 upload, run rejections.
 import { ArrowRight, BadgeCheck, CloudOff, Hourglass, CloudUpload, ExternalLink, Gauge, Lock, ShieldAlert, ShieldCheck, ShieldX, Tags } from "lucide-react";
-import type { FactCheckSummary, RunQuota, RunRejection, UploadResult, VideoMetadata } from "../shared/api";
+import type { FactCheckSummary, RunQuota, RunRejection, RunReview, UploadResult, VideoMetadata } from "../shared/api";
 import { fmtDateTime, fmtInt, STAGE_LABEL } from "./format";
 
 const PRIVACY: Record<string, string> = { public: "público", unlisted: "não listado", private: "privado" };
@@ -17,6 +17,30 @@ export function QuotaBox({ quota, runId }: { quota: RunQuota; runId: string }) {
       <span className="muted">
         A execução parou sem trocar de tema nem refazer o roteiro. Quando a cota voltar, continue esta mesma execução com{" "}
         <code>npm run pipeline -- --resume {runId}</code>.
+      </span>
+    </div>
+  );
+}
+
+/** The run stopped before the render on purpose (pipeline.reviewBeforeRender). Nothing here publishes. */
+export function ReviewBox({ review, runId }: { review: RunReview; runId: string }) {
+  const awaiting = review.status === "awaiting";
+  return (
+    <div className="failure rejection">
+      <b>
+        <Hourglass size={14} color="var(--warning)" /> {awaiting ? "Aguardando a sua revisão" : "Revisão aprovada, falta renderizar"}
+      </b>
+      {` · ${awaiting ? "parou" : "aprovada"} em ${fmtDateTime(awaiting ? review.at : (review.approvedAt ?? review.at))}`}
+      <span className="muted">
+        {awaiting ? (
+          <>
+            {" "}O vídeo ainda não foi renderizado e nada é publicado. Para aprovar: <code>npm run review -- approve {runId}</code>.
+          </>
+        ) : (
+          <>
+            {" "}Para renderizar (sem publicar): <code>npm run review -- render {runId}</code>.
+          </>
+        )}
       </span>
     </div>
   );

@@ -114,6 +114,8 @@ function decideStatus(ctx: RunContext | null, events: LogEvent[], logFresh: bool
   if (!ctx && events.some((e) => e.kind === "done" && e.stage === "06-renderVideo") && last?.kind !== "failed") {
     return "complete";
   }
+  // Stopped on purpose before the render, waiting for the owner (pipeline.reviewBeforeRender).
+  if (ctx?.review?.status === "awaiting" && !ctx.rejection) return "review";
   // A quality gate (fact-check, footage relevance) refused the run on purpose; the pipeline retries.
   if (ctx?.rejection || ctx?.quality?.verdict === "fail") return "rejected";
   if (last?.kind === "failed") return "failed";
@@ -221,6 +223,7 @@ async function buildRun(runId: string): Promise<RunSummary> {
     upload: readUpload(ctx),
     rejection: ctx?.rejection && typeof ctx.rejection.reason === "string" ? ctx.rejection : null,
     quota: ctx?.quota && typeof ctx.quota.message === "string" ? ctx.quota : null,
+    review: ctx?.review && (ctx.review.status === "awaiting" || ctx.review.status === "approved") && typeof ctx.review.at === "string" ? ctx.review : null,
     cut: readCut(ctx),
   };
 }

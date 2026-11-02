@@ -11,6 +11,7 @@ import {
   Film,
   GitCompareArrows,
   History,
+  Hourglass,
   ListOrdered,
   LoaderCircle,
   MessageCircleQuestion,
@@ -234,6 +235,7 @@ const STATUS_META: Record<RunStatus | "published_only", { icon: LucideIcon; tone
   interrupted: { icon: CirclePause, tone: "serious" },
   partial: { icon: CircleDashed, tone: "warn" },
   rejected: { icon: ShieldX, tone: "warn" },
+  review: { icon: Hourglass, tone: "info" },
 };
 
 export function StatusBadge({ status }: { status: RunStatus | "published_only" }) {

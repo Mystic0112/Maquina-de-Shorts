@@ -300,6 +300,17 @@ export interface RunQuota {
   at: string;
 }
 
+/**
+ * "Modo revisão" (config pipeline.reviewBeforeRender): the run stopped before 06-renderVideo so a person can review
+ * the scenes. awaiting = stopped; approved = the owner approved it (the render can run). Approving never publishes.
+ */
+export interface RunReview {
+  status: "awaiting" | "approved";
+  /** When the run stopped for review (ISO). */
+  at: string;
+  approvedAt?: string;
+}
+
 /** What a scene of the "terminal" format shows (script.imageSource "terminal"); every text comes from the narration. */
 export type TerminalCard =
   | { kind: "headline"; text: string; highlight?: string }
@@ -339,6 +350,8 @@ export interface RunContext {
   rejection?: RunRejection;
   /** Set when a stage stopped on an exhausted quota (see RunQuota); cleared when that stage later succeeds. */
   quota?: RunQuota;
+  /** Set when the run stopped for review before the render (see RunReview, lib/review.ts); absent = automatic run. */
+  review?: RunReview;
   /** "terminal" runs: one animated card per scene instead of footage (lib/terminalCards.ts). */
   terminal?: { scenes: TerminalScene[] };
 }

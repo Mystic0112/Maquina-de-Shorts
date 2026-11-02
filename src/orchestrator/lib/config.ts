@@ -123,6 +123,8 @@ export const PipelineConfigSchema = z.object({
     .object({
       /** Extra topic/script attempts after a quality-gate failure; default 2. */
       maxScriptAttempts: z.number().int().nonnegative().optional(),
+      /** true = stops before 06-renderVideo so each scene can be reviewed in the panel (lib/review.ts); default false. */
+      reviewBeforeRender: z.boolean().optional(),
     })
     .optional(),
   footage: z

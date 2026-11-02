@@ -14,7 +14,13 @@
 # Stops when: upload.enabled is not false, free disk < MinFreeGB, a real quota/credits error (a log line, or the
 # pipeline's exit code 4 = image quota exhausted; the run was stopped cleanly without trying another topic and
 # `npm run pipeline -- --resume <runId>` continues it), or MaxFailures consecutive failed videos (exit code other
-# than 0 = ok and 3 = nothing publishable).
+# than 0 = ok, 3 = nothing publishable and 5 = stopped for review).
+#
+# Review mode (pipeline.reviewBeforeRender = true in the config): the pipeline stops BEFORE the render and exits with
+# code 5 ("waiting for your review"). That is a success for the loop: it does not count toward MaxFailures, does not
+# stop the loop and does not repeat the topic; the next video starts right away. The run waits in render_output/
+# (the disk retention never deletes it); approve it in the panel or with `npm run review -- approve <runId>`, then
+# `npm run review -- render <runId>`. Nothing is published by approving.
 
 param(
     [string]$KokoroPython = (Join-Path $env:LOCALAPPDATA 'maquina-tts\kokoro\Scripts\python.exe'),
@@ -41,6 +47,7 @@ New-Item -ItemType Directory -Force -Path $LoopDir | Out-Null
 # file ids, so 429 only counts next to status/code/http/error.
 $QuotaPattern = 'credits balance|too low to continue|resource_exhausted|quota|rate.?limit|too many requests|usage limit|(status|code|http|error|erro)[^0-9A-Za-z]{0,3}429([^0-9]|$)'
 $ExitImageQuota = 4   # EXIT_QUOTA in src/orchestrator/runPipeline.ts
+$ExitReview = 5       # EXIT_REVIEW in src/orchestrator/runPipeline.ts: stopped before the render, waiting for the owner
 $ContextPattern = 'xx |ERROR|WARN|agy|antigravity|LlmOutputError|status'
 
 function Write-Event([hashtable]$Data) {
@@ -161,7 +168,7 @@ try {
         Push-Location $ProjectRoot
         try { $code = Invoke-Native 'npm.cmd' @('run', 'pipeline', '--', '--until', '06-renderVideo') $log } finally { Pop-Location }
         $done += 1
-        Write-Event @{ event = 'video'; log = (Split-Path -Leaf $log); exit = $code; minutes = [math]::Round(((Get-Date) - $started).TotalMinutes, 1) }
+        Write-Event @{ event = 'video'; log = (Split-Path -Leaf $log); exit = $code; awaitingReview = ($code -eq $ExitReview); minutes = [math]::Round(((Get-Date) - $started).TotalMinutes, 1) }
 
         $quota = Test-QuotaHit $log
         if ($quota.Count -gt 0 -or $code -eq $ExitImageQuota) {
@@ -169,7 +176,7 @@ try {
             Write-Event @{ event = 'stop'; reason = 'quota'; line = $line }
             exit 2
         }
-        if ($code -ne 0 -and $code -ne 3) { $failures += 1 } else { $failures = 0 }
+        if ($code -ne 0 -and $code -ne 3 -and $code -ne $ExitReview) { $failures += 1 } else { $failures = 0 }
         if ($failures -ge $MaxFailures) { Write-Event @{ event = 'stop'; reason = "$failures consecutive failures" }; exit 1 }
     }
     Write-Event @{ event = 'done'; videos = $done }
