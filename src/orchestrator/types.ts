@@ -62,6 +62,11 @@ export interface FootageClip {
   licenseUrl?: string;
   /** Author profile URL (e.g. Commons user page), when the adapter knows it. */
   creatorUrl?: string;
+  /**
+   * The channel owner chose this clip in the manual video editor (lib/videoProjectStore.ts). Never set by the
+   * automatic reviewer: it is an explicit human decision that counts as approval for the run's quality gate.
+   */
+  ownerApproved?: boolean;
 }
 
 export interface WordTiming {
