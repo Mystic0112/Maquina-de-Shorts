@@ -361,3 +361,26 @@ export async function redoEdit(ctx: RunContext, deps: EditDeps = {}): Promise<Ed
 export async function discardEdits(runDir: string): Promise<void> {
   await withLock(runDir, () => rm(editsFile(runDir), { force: true }));
 }
+
+/**
+ * O contexto que um estágio deve LER (o original com as edições do dono) e os motivos para NÃO seguir: edições velhas
+ * (um estágio rodou de novo depois) ou travas do contexto derivado (hash, qualidade, licença do arquivo do dono).
+ * Sem edições, é o próprio contexto e nenhum problema.
+ */
+export async function effectiveContext(ctx: RunContext): Promise<{ ctx: RunContext; problems: string[] }> {
+  try {
+    const edited = await resolveEditedContext(ctx);
+    return { ctx: edited, problems: edited === ctx ? [] : editedContextProblems(edited) };
+  } catch (error) {
+    if (error instanceof EditsStaleError) return { ctx, problems: [error.message] };
+    throw error;
+  }
+}
+
+/** Os campos que as edições derivam; o contexto GRAVADO em context.json mantém sempre os originais. */
+export function withOriginalContent(derived: RunContext, original: RunContext): RunContext {
+  const out: RunContext = { ...derived, script: original.script, footage: original.footage, captions: original.captions, quality: original.quality, factCheck: original.factCheck };
+  if (original.edits === undefined) delete out.edits;
+  else out.edits = original.edits;
+  return out;
+}

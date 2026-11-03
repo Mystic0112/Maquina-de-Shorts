@@ -249,6 +249,8 @@ export async function publishAll(
   shared: SharedGateSettings,
   deps: PublishDeps,
   log: Logger,
+  /** Extra reasons to refuse (e.g. the owner's review edits are stale or break a gate): added to the shared gates. */
+  extraBlockers: readonly string[] = [],
 ): Promise<RunContext> {
   let ctx = input;
   const failures: string[] = [];
@@ -287,7 +289,7 @@ export async function publishAll(
   }
 
   if (pending.length > 0) {
-    const blockers = publishBlockers(ctx, shared);
+    const blockers = [...publishBlockers(ctx, shared), ...extraBlockers];
     if (blockers.length > 0) throw new UploadBlockedError(`Refusing to upload ${ctx.runId}: ${blockers.join("; ")}`, ctx);
     const { metadata, render } = ctx;
     if (!metadata) throw new StageFailedError("08-uploadYouTube requires ctx.metadata (run 07-generateMetadata first)", ctx);

@@ -8,6 +8,7 @@ import path from "node:path";
 import { makeCancelSignal, renderMedia, selectComposition } from "@remotion/renderer";
 import { loadConfig } from "../lib/config.js";
 import { contentBindingProblems } from "../lib/contentHash.js";
+import { effectiveContext } from "../lib/videoProjectStore.js";
 import { resolveWatermarkFiles } from "../lib/watermark.js";
 import { ANTON, ensureModelFile } from "../cuts/render.js";
 import { buildRenderPlan, COMPOSITION_ID, type RenderPlan, type ShortProps } from "../../remotion/props.js";
@@ -99,18 +100,21 @@ async function renderWith(
 }
 
 export async function run(ctx: RunContext): Promise<RunContext> {
+  // The owner's review edits (project.edits.json) are applied on top of the original; context.json keeps the original.
+  const { ctx: edited, problems: editProblems } = await effectiveContext(ctx);
   // Never render content whose fact-check / footage verdicts were computed for something else.
-  const stale = contentBindingProblems(ctx, { requireHashes: false });
-  if (stale.length > 0) throw new Error(`Refusing to render ${ctx.runId}: ${stale.join("; ")}`);
+  const stale = [...contentBindingProblems(edited, { requireHashes: false }), ...editProblems];
+  if (stale.length > 0) throw new Error(`Refusing to render ${ctx.runId}: ${[...new Set(stale)].join("; ")}`);
+  if (edited !== ctx) log(`rendering with the owner's review edits (${ctx.runId})`);
   const config = loadConfig();
   const publicPrefix = newPublicPrefix();
   const watermark = resolveWatermarkFiles(config.watermark, log);
   const style = renderStyleFrom(config);
   // Anton is downloaded once (pinned, size-checked) like the cuts' caption fonts; without it the system fallback is used.
-  const needsAnton = style.captions.font === "anton" || !!ctx.terminal; // terminal cards are set in Anton too
+  const needsAnton = style.captions.font === "anton" || !!edited.terminal; // terminal cards are set in Anton too
   const captionFontFile = needsAnton ? await ensureModelFile(ANTON, fetch, log).catch(() => null) : null;
   if (needsAnton && !captionFontFile) log("WARN Anton font unavailable, text falls back to Impact");
-  const plan: RenderPlan = buildRenderPlan(ctx, videoConfigFrom(config), style, { publicPrefix, watermark, captionFontFile });
+  const plan: RenderPlan = buildRenderPlan(edited, videoConfigFrom(config), style, { publicPrefix, watermark, captionFontFile });
   const { props, assets } = plan;
   const outputPath = path.join(ctx.runDir, OUTPUT_FILE_NAME);
   const startedAt = Date.now();

@@ -7,7 +7,9 @@ import { getLogger } from "../lib/logger.js";
 import { saveRunContext } from "../lib/runContext.js";
 import { appendUploadRecord, readHistoryRecords, UPLOAD_LOCK, uploadLockPath } from "../lib/uploadHistory.js";
 import { createPublishers, sharedGateSettings } from "../publishers/index.js";
-import { journalFile, publishAll, type PublishDeps } from "../publishers/runner.js";
+import { journalFile, publishAll, UploadBlockedError, type PublishDeps } from "../publishers/runner.js";
+import { effectiveContext, withOriginalContent } from "../lib/videoProjectStore.js";
+import { StageFailedError } from "../lib/rejection.js";
 import { createYouTubeUploader, type UploadDeps } from "../publishers/youtube.js";
 import type { RunContext } from "../types.js";
 
@@ -43,5 +45,17 @@ export const defaultUploadDeps: UploadDeps = { ...defaultPublishDeps, createUplo
 
 export async function run(ctx: RunContext): Promise<RunContext> {
   const config = loadConfig();
-  return publishAll(ctx, createPublishers(config), sharedGateSettings(config), defaultPublishDeps, getLogger(ctx.runId));
+  // The gates and the captions read the images the owner's review edits made the video use; context.json keeps the
+  // original (everything that is saved goes back through withOriginalContent).
+  const { ctx: effective, problems } = await effectiveContext(ctx);
+  const deps: PublishDeps = { ...defaultPublishDeps, saveContext: (saved) => defaultPublishDeps.saveContext!(withOriginalContent(saved, ctx)) };
+  try {
+    return withOriginalContent(await publishAll(effective, createPublishers(config), sharedGateSettings(config), deps, getLogger(ctx.runId), problems), ctx);
+  } catch (error) {
+    if (error instanceof StageFailedError) {
+      const restored = withOriginalContent(error.ctx, ctx);
+      throw error instanceof UploadBlockedError ? new UploadBlockedError(error.message, restored) : new StageFailedError(error.message, restored);
+    }
+    throw error;
+  }
 }

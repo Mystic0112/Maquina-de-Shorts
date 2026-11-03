@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ILLUSTRATION_SOURCE } from "../lib/illustrate.js";
 import { loadConfig } from "../lib/config.js";
 import { generateJson } from "../lib/llmClient.js";
+import { effectiveContext } from "../lib/videoProjectStore.js";
 import { taskCallOptions } from "../lib/llmTasks.js";
 import { getLogger } from "../lib/logger.js";
 import { creditsFor } from "../lib/memeLibrary.js";
@@ -424,6 +425,9 @@ export async function run(ctx: RunContext): Promise<RunContext> {
   if ((ctx as Partial<CutRunContext>).cut) return runCutMetadata(ctx as CutRunContext);
   if (!ctx.script) throw new Error("07-generateMetadata requires ctx.script");
   const log = getLogger(ctx.runId);
+  // Credits must describe the images the render really used: the owner's review edits (if any) on top of the original.
+  const { ctx: edited, problems: editProblems } = await effectiveContext(ctx);
+  if (editProblems.length > 0) throw new Error(`Refusing to write metadata for ${ctx.runId}: ${[...new Set(editProblems)].join("; ")}`);
   const config = loadConfig();
   const categoryLabel = ctx.topic?.categoryLabel ?? "curiosidades";
   let draft: MetadataDraft;
@@ -439,14 +443,14 @@ export async function run(ctx: RunContext): Promise<RunContext> {
   }
   const metadata = assembleMetadata({
     script: ctx.script,
-    footage: ctx.footage ?? [],
+    footage: edited.footage ?? [],
     draft,
     categoryId: String(config.upload.categoryId),
     language: config.voice.language,
     topic: ctx.topic,
-    edits: ctx.edits,
+    edits: edited.edits,
   });
-  const credited = uniqueClips(ctx.footage ?? []).filter((c) => licenseKind(c) === "attribution").length;
+  const credited = uniqueClips(edited.footage ?? []).filter((c) => licenseKind(c) === "attribution").length;
   log.info(
     `Metadata: "${metadata.title}" (${metadata.title.length} chars), description ${metadata.description.length} chars, ` +
       `${metadata.tags.length} tags (${tagsLength(metadata.tags)} chars), ${credited} CC BY credit(s)`,

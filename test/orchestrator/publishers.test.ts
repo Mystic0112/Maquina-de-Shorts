@@ -154,6 +154,16 @@ describe("publishAll: one platform's failure never stops the others", () => {
     expect(ctx.publications?.tiktok).toMatchObject({ status: "failed", reason: "blocked: video shorter than 60 s" });
   });
 
+  it("extra blockers (the owner's review edits are stale or break a gate) refuse every platform too", async () => {
+    const w = world();
+    const posted: string[] = [];
+    const error = await publishAll(publishable(), [w.youtube(), fakePublisher("instagram", { posted })], {}, w.deps, recordingLog().log, ["as edições da revisão estão velhas"]).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(UploadBlockedError);
+    expect((error as UploadBlockedError).message).toMatch(/as edições da revisão estão velhas/);
+    expect(posted).toEqual([]);
+    expect(w.history).toEqual([]);
+  });
+
   it("shared gates block every platform (nothing is published anywhere)", async () => {
     const w = world();
     const posted: string[] = [];
